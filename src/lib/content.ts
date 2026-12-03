@@ -541,6 +541,59 @@ async function unsplashImage(query: string): Promise<{ url: string; credit: stri
   }
 }
 
+// Liens d'affiliation : detection par nom d'hote (les liens courts Travelpayouts
+// sont en *.tp.st, ex. airhelp.tp.st, que l'ancienne detection par nom de
+// domaine ne reconnaissait pas : le filet de securite ajoutait alors une
+// section avec encore 3 liens, d'ou jusqu'a 7 liens par article au lieu de 2-3).
+const AFFILIATE_RE =
+  /booking\.com|getyourguide\.com|hostelworld\.com|viator\.com|discovercars\.com|kiwitaxi|welcomepickups\.com|airhelp|airalo|yesim\.app|omio\.|kiwi\.com|wise\.com|ivisa\.com|safetywing\.com/i;
+const MAX_AFFILIATE_LINKS = 3;
+
+function affiliateHost(url: string): string | null {
+  if (!AFFILIATE_RE.test(url)) return null;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+// Nombre de partenaires DISTINCTS lies dans le texte.
+export function countAffiliatePartners(md: string): number {
+  const hosts = new Set<string>();
+  for (const m of md.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) {
+    const h = affiliateHost(m[1]);
+    if (h) hosts.add(h);
+  }
+  return hosts.size;
+}
+
+// Garde au plus `max` liens d'affiliation, un seul par partenaire (les suivants
+// redeviennent du texte simple). Le prompt demande "2 ou 3" mais le modele ne
+// s'y tient pas toujours.
+export function limitAffiliateLinks(md: string, max = MAX_AFFILIATE_LINKS): string {
+  const seen = new Set<string>();
+  return md.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, text: string, url: string) => {
+    const host = affiliateHost(url);
+    if (!host) return m;
+    if (seen.has(host) || seen.size >= max) return text;
+    seen.add(host);
+    return m;
+  });
+}
+
+// Meta description de 155 caracteres au plus (coupee a la fin d'une phrase ou
+// d'un mot, jamais au milieu d'un mot).
+export function trimMeta(s: string, max = 155): string {
+  const t = (s ?? "").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sentence = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  if (sentence >= 90) return cut.slice(0, sentence + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > 90 ? space : max - 1).replace(/[,;:\s]+$/, "")}...`;
+}
+
 export async function generateArticle(idea?: ArticleIdea): Promise<GeneratedArticle> {
   if (!process.env.ANTHROPIC_API_KEY) {
     return localDraft(idea ? idea.instructions.slice(0, 120) : await pickTopic());
@@ -688,11 +741,15 @@ RAPPEL FINAL CRITIQUE : TOUT le texte (title, excerpt, content, meta_title, meta
   if (!Array.isArray(data.faq)) data.faq = [];
 
   // Filet de sécurité : si l'IA a oublié les liens affiliés, on en injecte 2.
-  const AFFILIATE_DOMAINS = ["booking.com", "getyourguide.com", "airhelp.com", "discovercars.com", "kiwitaxi.com", "hostelworld.com", "viator.com", "airalo.com", "yesim.app", "omio.com", "welcomepickups.com"];
-  const affiliateCount = AFFILIATE_DOMAINS.filter((d) => data.content.includes(d)).length;
+  const affiliateCount = countAffiliatePartners(data.content);
   if (affiliateCount < 2) {
     data.content += `\n\n## Pour préparer ton voyage\n\nQuelques outils utiles pour préparer ton séjour : [Booking.com](https://www.booking.com/index.fr.html?selected_currency=EUR) pour l'hébergement à tous les prix, [GetYourGuide](https://www.getyourguide.com/fr-fr/) pour réserver tes activités sur place, et [AirHelp](https://airhelp.tp.st/nZiaMXbN) si ton vol est retardé de plus de 3h (jusqu'à 600 € d'indemnisation).`;
   }
+  // Controles de qualite appliques a TOUS les articles (voir l'audit du
+  // 2026-12-03) : 3 liens d'affiliation au plus, un par partenaire ; "aout"
+  // sans accent ; meta description de 155 caracteres au plus.
+  data.content = limitAffiliateLinks(data.content).replace(/\baout\b/g, "août");
+  data.meta_description = trimMeta(data.meta_description);
 
   // Filet de securite : si le modele a rendu l'article SANS accents (observe
   // avec la sortie structuree json_schema), on reaccentue avant publication.

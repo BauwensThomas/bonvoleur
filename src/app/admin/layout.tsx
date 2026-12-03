@@ -3,6 +3,7 @@ import Sidebar from "@/components/admin/Sidebar";
 import { isAuthenticated } from "@/lib/auth";
 import { getDestinations } from "@/lib/routes";
 import { getAll } from "@/lib/db";
+import DisableAnalyticsForAdmin from "@/components/admin/DisableAnalyticsForAdmin";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -47,6 +48,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex min-h-screen bg-slate-50">
+      <DisableAnalyticsForAdmin />
       <Sidebar
         incompleteCount={incomplete}
         pendingReviewsCount={pendingReviews}

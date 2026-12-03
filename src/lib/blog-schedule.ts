@@ -4,16 +4,16 @@
 // réellement l'heure. Le contrôle "déjà fait" est assuré par l'appelant
 // (agent_runs), ce qui rend le double déclenchement sans effet.
 //
-//   Article de blog : lundi, mercredi, vendredi 18h00 (3 par semaine depuis le 2026-12-03)
-//   Post réseaux    : 2 h après (20h00)
+//   Article de blog : lundi 18h00, vendredi 18h00, dimanche 8h30 (3 par semaine depuis le 2026-12-03)
+//   Post réseaux    : 2 h après (20h00, 20h00, 10h30)
 
 export const SCHEDULE_TZ = "Europe/Brussels";
 
 // 0 = dimanche ... 6 = samedi
 const BLOG_SLOTS: Record<number, { hour: number; minute: number }> = {
   1: { hour: 18, minute: 0 },
-  3: { hour: 18, minute: 0 },
   5: { hour: 18, minute: 0 },
+  0: { hour: 8, minute: 30 },
 };
 
 export const SOCIAL_DELAY_MINUTES = 120;
