@@ -19,6 +19,9 @@ BonVoleur (https://www.bonvoleur.com) est un service francophone d'alertes de bo
 - [Accueil](https://www.bonvoleur.com/) : présentation, inscription gratuite, aperçu des bons plans.
 - [Vols pas chers par destination](https://www.bonvoleur.com/vols-pas-chers) : fiches par ville (fourchettes de prix, compagnies, meilleure période, aéroports de départ).
 - [Blog](https://www.bonvoleur.com/blog) : conseils pour voyager moins cher (bagages low-cost, erreurs de prix, meilleures périodes, destinations).
+- [À propos](https://www.bonvoleur.com/a-propos) : qui est derrière BonVoleur et comment le service gagne de l'argent.
+- [Notre méthode](https://www.bonvoleur.com/methode) : sources des prix, fréquence des scans, règles éditoriales.
+- [Contact](https://www.bonvoleur.com/contact)
 - [Sitemap](https://www.bonvoleur.com/sitemap.xml) : toutes les pages publiques (fiches destinations et articles).
 
 L'espace membre (/compte) et les pages d'administration sont privés et non destinés à l'indexation.

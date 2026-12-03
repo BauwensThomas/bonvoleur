@@ -62,6 +62,21 @@ export default function Footer() {
               </Link>
             </li>
             <li>
+              <Link href="/a-propos" className="block py-1 hover:text-slate-900">
+                À propos
+              </Link>
+            </li>
+            <li>
+              <Link href="/methode" className="block py-1 hover:text-slate-900">
+                Notre méthode
+              </Link>
+            </li>
+            <li>
+              <Link href="/contact" className="block py-1 hover:text-slate-900">
+                Contact
+              </Link>
+            </li>
+            <li>
               <Link href="/#inscription" className="block py-1 hover:text-slate-900">
                 S&apos;inscrire
               </Link>
