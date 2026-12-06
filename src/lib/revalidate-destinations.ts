@@ -13,10 +13,11 @@ import { revalidatePath, revalidateTag } from "next/cache";
 // revalide tout le sous-arbre `/vols-pas-chers/*` d'un coup.
 export function revalidateDestinations(slug?: string): void {
   // Invalide le cache DONNÉE (getRoutes(), voir routes.ts) - couvre tous les
-  // appelants (pages ET routes API mobile) d'un seul coup. Le 2e argument
-  // (profil) est requis par la signature de cette version de Next.js - "max"
-  // n'affecte pas l'invalidation elle-même, qui reste immédiate.
-  revalidateTag("destinations", "max");
+  // appelants (pages ET routes API mobile) d'un seul coup. Profil
+  // { expire: 0 } : la donnee perimee n'est JAMAIS servie, la prochaine requete
+  // recharge (avec "max", la 1re requete recevait l'ancienne donnee : le sitemap,
+  // peu visite, restait en retard d'un cycle - constate le 2026-12-06).
+  revalidateTag("destinations", { expire: 0 });
   revalidatePath("/vols-pas-chers");
   if (slug) {
     revalidatePath(`/vols-pas-chers/${slug}`);

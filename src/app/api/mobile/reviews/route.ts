@@ -88,7 +88,7 @@ export async function POST(req: Request) {
     comment,
     status: "pending",
   });
-  revalidateTag("reviews-public", "max");
+  revalidateTag("reviews-public", { expire: 0 });
 
   try {
     await sendEmail(newReviewAlertEmail(rating, name, comment));

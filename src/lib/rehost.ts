@@ -130,22 +130,72 @@ export async function rehostImage(
 // en panoramique ou tres allongees faisaient echouer le scenario Make. Le
 // carre est toujours accepte par Instagram et Facebook. Renvoie null en cas
 // d'echec (l'appelant retombe alors sur l'image d'origine).
-export async function socialSquareImage(sourceUrl: string | null, name: string): Promise<string | null> {
+// Construit l'image JPEG 1080x1080 : photo recadree + (optionnel) texte d'accroche.
+export async function buildSocialImage(
+  sourceUrl: string,
+  overlayText?: string | null,
+  format: "feed" | "story" = "feed"
+): Promise<Buffer | null> {
+  const W = 1080;
+  const H = format === "story" ? 1920 : 1080;
+  const r = await fetch(sourceUrl.split("?v=")[0], { headers: { "User-Agent": "Mozilla/5.0 BonVoleur" } });
+  if (!r.ok) return null;
+  const raw = Buffer.from(await r.arrayBuffer());
+  if (raw.byteLength === 0) return null;
+  const sharp = (await import("sharp")).default;
+  if (format === "story") {
+    // Story verticale : la photo (900 px de large) ne supporte pas d'etre
+    // agrandie a 1920 px de haut sans devenir floue. Mise en page classique : la
+    // photo nette au centre, sur un fond flou et assombri de la meme photo.
+    const bg = await sharp(raw)
+      .resize({ width: W, height: H, fit: "cover", position: "centre" })
+      .blur(38)
+      .modulate({ brightness: 0.55 })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+    const fg = await sharp(raw).resize({ width: W }).jpeg({ quality: 92 }).toBuffer();
+    const fgH = (await sharp(fg).metadata()).height ?? 720;
+    const layers: import("sharp").OverlayOptions[] = [{ input: fg, top: Math.max(220, Math.round((H - fgH) / 2) - 240), left: 0 }];
+    if (overlayText) {
+      try {
+        const { renderOverlayPng } = await import("./social-overlay");
+        layers.push({ input: await renderOverlayPng(overlayText, "story"), top: 0, left: 0 });
+      } catch (e) {
+        console.warn("[social-image] calque de texte impossible, story sans texte :", e);
+      }
+    }
+    return sharp(bg).composite(layers).jpeg({ quality: 88 }).toBuffer();
+  }
+  let img = sharp(raw).resize({ width: W, height: H, fit: "cover", position: "centre" });
+  if (overlayText) {
+    try {
+      const { renderOverlayPng } = await import("./social-overlay");
+      const overlay = await renderOverlayPng(overlayText, format);
+      // Applatit d'abord la photo, puis superpose le calque transparent.
+      const base = await img.jpeg({ quality: 92 }).toBuffer();
+      return await sharp(base).composite([{ input: overlay, top: 0, left: 0 }]).jpeg({ quality: 88 }).toBuffer();
+    } catch (e) {
+      console.warn("[social-image] calque de texte impossible, image sans texte :", e);
+      img = sharp(raw).resize({ width: W, height: H, fit: "cover", position: "centre" });
+    }
+  }
+  return img.jpeg({ quality: 85 }).toBuffer();
+}
+
+export async function socialSquareImage(
+  sourceUrl: string | null,
+  name: string,
+  overlayText?: string | null,
+  format: "feed" | "story" = "feed"
+): Promise<string | null> {
   if (!sourceUrl) return null;
   const client = sb();
   if (!client) return null;
   try {
-    const r = await fetch(sourceUrl.split("?v=")[0], { headers: { "User-Agent": "Mozilla/5.0 BonVoleur" } });
-    if (!r.ok) return null;
-    const raw = Buffer.from(await r.arrayBuffer());
-    if (raw.byteLength === 0) return null;
-    const sharp = (await import("sharp")).default;
-    const jpeg = await sharp(raw)
-      .resize({ width: 1080, height: 1080, fit: "cover", position: "centre" })
-      .jpeg({ quality: 85 })
-      .toBuffer();
+    const jpeg = await buildSocialImage(sourceUrl, overlayText, format);
+    if (!jpeg) return null;
     await ensureBucket(client);
-    const path = `social/${slugify(name)}.jpg`;
+    const path = `social/${slugify(name)}${format === "story" ? "-story" : ""}.jpg`;
     const { error } = await client.storage
       .from("photos")
       .upload(path, new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), {

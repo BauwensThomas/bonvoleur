@@ -22,7 +22,7 @@ export async function PUT(req: Request) {
   const { id, ...patch } = b;
   const row = await update("reviews", id, patch);
   if (!row) return NextResponse.json({ error: "Introuvable." }, { status: 404 });
-  revalidateTag("reviews-public", "max");
+  revalidateTag("reviews-public", { expire: 0 });
   return NextResponse.json(row);
 }
 
@@ -33,6 +33,6 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id requis." }, { status: 400 });
   const ok = await remove("reviews", id);
-  if (ok) revalidateTag("reviews-public", "max");
+  if (ok) revalidateTag("reviews-public", { expire: 0 });
   return NextResponse.json({ ok });
 }

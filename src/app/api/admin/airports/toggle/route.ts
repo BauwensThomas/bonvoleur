@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   );
   const { error } = await sb.from("airports").update({ active }).eq("iata", iata);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  revalidateTag("airports-public", "max");
+  revalidateTag("airports-public", { expire: 0 });
 
   // Désactivation : alerte immédiate (email + push) aux abonnés concernés.
   // Ne fait jamais échouer le toggle lui-même si l'envoi échoue.

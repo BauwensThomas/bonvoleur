@@ -12,9 +12,11 @@ import { revalidatePath, revalidateTag } from "next/cache";
 export function revalidatePosts(slug?: string): void {
   // Invalide le cache DONNÉE (getAllPostsCached(), voir posts-cache.ts) -
   // couvre tous les appelants (pages ET routes API mobile) d'un seul coup.
-  // Le 2e argument (profil) est requis par la signature de cette version de
-  // Next.js - "max" n'affecte pas l'invalidation elle-même, qui reste immédiate.
-  revalidateTag("posts", "max");
+  // Profil { expire: 0 } : la donnee perimee n'est JAMAIS servie, la prochaine
+  // requete recharge. Avec "max" (stale-while-revalidate), la 1re requete
+  // recevait l'ancienne liste : le sitemap, peu visite, ne contenait pas les
+  // 2 derniers articles 2 jours apres leur publication (constate le 2026-12-06).
+  revalidateTag("posts", { expire: 0 });
   revalidatePath("/blog");
   if (slug) {
     revalidatePath(`/blog/${slug}`);

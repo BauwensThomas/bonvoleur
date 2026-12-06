@@ -21,10 +21,38 @@ const FALLBACK_IMAGE =
 export interface SocialPayload {
   title: string;
   url: string; // lien de l'article (à mettre en commentaire)
-  image_url: string | null; // image à publier
+  image_url: string | null; // image carrée à publier (avec texte d'accroche)
   caption: string; // légende IG/FB (sans lien, avec hashtags + CTA)
   comment: string; // 1er commentaire à poster (contient le lien)
   keyword: string; // mot-clé ManyChat
+}
+
+// Texte court affiche sur l'image (comme les textes que l'on ajoute a la main
+// sur une story) : "Noël au soleil", "Zagreb pendant l'Avent"... 2 a 6 mots.
+export async function overlayTextFor(post: Post): Promise<string> {
+  const fallback = (post.title.split(/\s[:|]\s|:/)[0] ?? post.title).trim().slice(0, 44);
+  if (!process.env.ANTHROPIC_API_KEY) return fallback;
+  try {
+    const client = new Anthropic();
+    const res = await client.messages.create({
+      model: CHEAP_MODEL,
+      max_tokens: 60,
+      thinking: noThinking(CHEAP_MODEL),
+      messages: [
+        {
+          role: "user",
+          content: `Titre d'un article de blog de vols pas chers : "${post.title}".\nÉcris le TEXTE COURT à afficher en gros sur l'image Instagram de cet article : 2 à 6 mots, en français avec TOUS les accents, qui donne envie et dit de quoi on parle (exemples : Noël au soleil ; Zagreb pendant l'Avent ; Marchés de Noël : Strasbourg et Colmar). Pas de prix, pas de chiffre d'euros, pas de tiret long, pas d'émoji, pas de guillemets, pas de point final. Réponds UNIQUEMENT par ce texte.`,
+        },
+      ],
+    });
+    recordUsage(CHEAP_MODEL, res.usage);
+    const block = res.content.find((b) => b.type === "text");
+    const t = block && block.type === "text" ? block.text.trim().replace(/^["'«\s]+|["'»\s.]+$/g, "") : "";
+    if (t.length >= 3 && t.length <= 46 && !/[—–€\n]/.test(t)) return t;
+  } catch {
+    /* repli ci-dessous */
+  }
+  return fallback;
 }
 
 async function generateCaption(
@@ -104,11 +132,14 @@ export async function notifySocial(
   try {
     const url = `${site.canonicalBase}/blog/${post.slug}`;
     const { caption, comment } = await generateCaption(post, url);
+    // Meme texte d'accroche pour l'image de publication et celle de la story.
+    const hookText = await overlayTextFor(post);
+    const photo = post.cover_image ?? FALLBACK_IMAGE;
     const payload: SocialPayload = {
       title: post.title,
       url,
       // Carre 1080x1080 : Instagram refuse les ratios hors 4:5 a 1,91:1.
-      image_url: (await socialSquareImage(post.cover_image ?? FALLBACK_IMAGE, post.slug)) ?? post.cover_image ?? FALLBACK_IMAGE,
+      image_url: (await socialSquareImage(photo, post.slug, hookText)) ?? post.cover_image ?? FALLBACK_IMAGE,
       caption,
       comment,
       keyword: KEYWORD,
