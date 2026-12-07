@@ -15,13 +15,13 @@ export interface TeaserDeal {
 }
 
 // Mise en cache DONNÉE (pas de personnalisation ici, aucun paramètre) - le
-// scanner tourne ~3x/jour donc un filet de sécurité court (60s) suffit à
-// rester perçu comme "en direct" sans retaper Supabase à chaque appel
+// scanner tourne ~3x/jour : 1 h de cache suffit (60 s coutait des centaines de
+// Mo d'egress par jour, constat du 2026-12-07)
 // (utilisé par l'accueil ET plusieurs routes API mobile). Voir memoire
 // project_conventions_techniques (2026-08-13, egress Supabase).
 export const getHomepageDeals = unstable_cache(computeHomepageDeals, ["homepage-deals"], {
   tags: ["deals-public"],
-  revalidate: 60,
+  revalidate: 3600,
 });
 
 async function computeHomepageDeals(): Promise<{

@@ -8,7 +8,7 @@ import Footer from "@/components/Footer";
 import SummerPromoPopup from "@/components/SummerPromoPopup";
 import AirportDeals, { type AirportProof } from "@/components/AirportDeals";
 import GalleryLightbox from "@/components/GalleryLightbox";
-import { getDealsForRoute } from "@/lib/db";
+import { getDealsForRouteCached } from "@/lib/deals-public";
 import { getAllPostsCached } from "@/lib/posts-cache";
 import { FRESH_MAX_MS } from "@/lib/deal-freshness";
 import { DEFAULT_DEST_IMAGE } from "@/lib/destinations";
@@ -116,7 +116,7 @@ async function proofFor(
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
     const cityLower = destCity.toLowerCase();
-    const all = (await getDealsForRoute(originIata, cityLower)).filter((d) => {
+    const all = (await getDealsForRouteCached(originIata, cityLower)).filter((d) => {
       if (d.is_hot === false) return false;
       const dep = (d.dates ?? "").match(/\d{4}-\d{2}-\d{2}/)?.[0];
       if (dep && dep < todayStr) return false;

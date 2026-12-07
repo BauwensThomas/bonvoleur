@@ -14,11 +14,28 @@
 import "server-only";
 
 import { unstable_cache } from "next/cache";
-import { getPublicFreshDeals } from "./db";
+import { getPublicFreshDeals, getDealsForRoute } from "./db";
 import { FRESH_MAX_DAYS } from "./deal-freshness";
 
+// Duree : 1 h (le scanner ne tourne que 3 fois par jour). A 60 s, cette
+// requete (1 000 a 3 000 lignes) etait rejouee ~3 000 fois par jour : premiere
+// source d'egress Supabase apres le correctif de l'ingestion (2026-12-07).
 export const getAllDealsPublic = unstable_cache(
   async () => getPublicFreshDeals(FRESH_MAX_DAYS),
   ["all-deals-public"],
-  { tags: ["deals-public"], revalidate: 60 }
+  { tags: ["deals-public"], revalidate: 3600 }
+);
+
+// Fenetre de 7 jours de l'accueil (memes colonnes), mise en cache 1 h.
+export const getWeekDealsPublic = unstable_cache(async () => getPublicFreshDeals(7), ["week-deals-public"], {
+  tags: ["deals-public"],
+  revalidate: 3600,
+});
+
+// Bons plans d'une route (fiche destination) : chaque visite (robots compris)
+// refaisait une requete par aeroport de depart. Mise en cache 1 h par route.
+export const getDealsForRouteCached = unstable_cache(
+  async (originIata: string, destinationCity: string) => getDealsForRoute(originIata, destinationCity),
+  ["deals-for-route"],
+  { tags: ["deals-public"], revalidate: 3600 }
 );

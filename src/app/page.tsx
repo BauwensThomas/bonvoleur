@@ -17,7 +17,8 @@ import { site } from "@/lib/site";
 import { getHomepageDeals } from "@/lib/homepage";
 import { getActiveAirports } from "@/lib/airports";
 import { getDestinations, destinationSlug } from "@/lib/routes";
-import { getAll, getPublicFreshDeals } from "@/lib/db";
+import { getAll } from "@/lib/db";
+import { getWeekDealsPublic } from "@/lib/deals-public";
 import { getAllPostsCached } from "@/lib/posts-cache";
 import { FRESH_MAX_MS } from "@/lib/deal-freshness";
 import { getReviewStats, formatRating } from "@/lib/reviews";
@@ -46,7 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // ISR : page mise en cache 60s sur le CDN Vercel → TTFB ~50ms au lieu de ~1s.
-export const revalidate = 60;
+export const revalidate = 600;
 
 const steps = [
   {
@@ -100,7 +101,7 @@ export default async function Home() {
   // aéroport actif, is_hot != false.
   const now = Date.now();
   const today = new Date(now).toISOString().slice(0, 10);
-  const activeDeals = (await getPublicFreshDeals(7)).filter((d) => {
+  const activeDeals = (await getWeekDealsPublic()).filter((d) => {
     if (d.is_hot === false) return false;
     const seen = d.published_at ?? d.created_at;
     if (now - new Date(seen).getTime() > FRESH_MAX_MS) return false;
