@@ -14,6 +14,7 @@ import { FRESH_MAX_MS } from "@/lib/deal-freshness";
 import { DEFAULT_DEST_IMAGE } from "@/lib/destinations";
 import { formatArticleDate, formatLongDate } from "@/lib/dates";
 import { site } from "@/lib/site";
+import { affiliateUrl } from "@/lib/affiliate";
 import { getDestinationFact, formatTransferDuration } from "@/lib/destination-facts";
 import type { DestinationFact } from "@/lib/types";
 import { getMemberState } from "@/lib/member-auth";
@@ -44,7 +45,7 @@ function parseTip(tip: string): React.ReactNode {
     const m = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (m) {
       return (
-        <a key={i} href={m[2]} target="_blank" rel="noopener noreferrer"
+        <a key={i} href={affiliateUrl(m[2])} target="_blank" rel="sponsored noopener noreferrer"
           className="font-medium text-brand underline underline-offset-2 hover:text-brand-dark">
           {m[1]}
         </a>
@@ -239,7 +240,7 @@ function DestPartners({ dest }: { dest: { destCity: string; destIata: string; re
         {partners.map((p) => (
           <a
             key={p.name}
-            href={p.url}
+            href={affiliateUrl(p.url)}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand/40 hover:shadow-md"

@@ -10,6 +10,7 @@ import { mobileImageUrl } from "@/lib/mobile-image";
 import { rateLimit } from "@/lib/rate-limit";
 import { getFx } from "@/lib/fx";
 import { liveCurrencyTips } from "@/lib/live-currency-tip";
+import { affiliateMarkdown } from "@/lib/affiliate";
 
 export const OPTIONS = corsPreflight;
 
@@ -96,7 +97,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   // Monnaie (meme logique que la fiche web).
   const fx = await getFx();
   const content = dest.content
-    ? { ...dest.content, tips: liveCurrencyTips(dest.content.tips, fx) }
+    ? { ...dest.content, tips: liveCurrencyTips(dest.content.tips, fx).map(affiliateMarkdown) }
     : dest.content;
 
   const onSite = await getActiveAirportCodes();

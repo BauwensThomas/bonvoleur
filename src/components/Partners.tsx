@@ -1,4 +1,5 @@
 import { getPublicPartners } from "@/lib/partners-cache";
+import { affiliateUrl } from "@/lib/affiliate";
 
 // Affiche dynamiquement les partenaires actifs, triés par position.
 export default async function Partners() {
@@ -19,7 +20,7 @@ export default async function Partners() {
           {partners.map((p) => (
             <a
               key={p.id}
-              href={p.affiliate_url || p.url}
+              href={affiliateUrl(p.affiliate_url || p.url)}
               target="_blank"
               rel="sponsored noopener noreferrer"
               className="group flex w-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-brand/40 hover:shadow-lg sm:w-72"

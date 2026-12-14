@@ -11,6 +11,7 @@ import { getRoutes, destinationSlug } from "@/lib/routes";
 import { formatArticleDate } from "@/lib/dates";
 import { AD_SLOTS } from "@/lib/ads";
 import type { Tables } from "@/lib/types";
+import { affiliateUrl } from "@/lib/affiliate";
 
 function readingMinutes(content: string): number {
   const words = content.trim().split(/\s+/).filter(Boolean).length;
@@ -172,7 +173,7 @@ export default async function ArticleView({
                 const rel = isAffiliateLink(href) ? "sponsored noopener noreferrer" : "noopener";
                 return (
                   <a
-                    href={href}
+                    href={href ? affiliateUrl(href) : href}
                     {...(external ? { target: "_blank", rel } : {})}
                   >
                     {children}
