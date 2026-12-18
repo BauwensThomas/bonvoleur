@@ -50,7 +50,11 @@ export async function applySeoSuggestion(s: SeoSuggestion): Promise<ApplyResult>
   if (pageType === "blog-article" && (s.suggestion_type === "title" || s.suggestion_type === "meta_description")) {
     const post = await findOne("posts", (p) => p.slug === slug);
     if (!post) return { applied: false, note: "Article de blog introuvable (slug non trouvé)." };
-    const field = s.suggestion_type === "title" ? "title" : "meta_description";
+    // La balise <title> d'un article est `meta_title` quand il existe (sinon
+    // `title`) : modifier `title` seul ne changeait pas le titre affiche dans
+    // Google (constate le 2026-12-18 sur l'article bagage-cabine-low-cost).
+    const field =
+      s.suggestion_type === "title" ? (post.meta_title ? "meta_title" : "title") : "meta_description";
     await update("posts", post.id, { [field]: s.proposed_value });
     revalidatePosts(slug);
     const sig = await notifySearchEngines(`/blog/${slug}`);

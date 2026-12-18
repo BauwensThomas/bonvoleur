@@ -78,8 +78,12 @@ export async function generateMetadata({
   ]);
   const title = titleOverride || destinationDefaultTitle(city);
   const description = descriptionOverride || destinationDefaultDescription(city);
+  // Une surcharge de titre qui finit deja par la marque ("... | BonVoleur") ne
+  // doit pas recevoir le gabarit " - BonVoleur" du layout (marque en double).
+  const hasBrand = /bonvoleur/i.test(title);
+  const fullTitle = hasBrand ? title : `${title} - ${site.name}`;
   return {
-    title,
+    title: hasBrand ? { absolute: title } : title,
     description,
     alternates: {
       canonical: `${site.canonicalBase}/vols-pas-chers/${slug}`,
@@ -89,7 +93,7 @@ export async function generateMetadata({
       locale: "fr_BE",
       siteName: site.name,
       url: `${site.canonicalBase}/vols-pas-chers/${slug}`,
-      title: `${title} - ${site.name}`,
+      title: fullTitle,
       description,
       // Le `openGraph` de la page remplace celui du layout : l'image par
       // defaut doit etre redonnee ici (photo de la destination, sinon visuel du site).
@@ -97,7 +101,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} - ${site.name}`,
+      title: fullTitle,
       description,
       images: [d?.image || `${site.canonicalBase}/opengraph-image`],
     },
