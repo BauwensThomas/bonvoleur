@@ -7,7 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getAll, insert } from "./db";
 import { site } from "./site";
 import { socialSquareImage } from "./rehost";
-import { CHEAP_MODEL, noThinking } from "./models";
+import { CHEAP_MODEL, ARTICLE_MODEL, noThinking } from "./models";
 import { recordUsage, resetUsage, usageSummary } from "./ai-usage";
 import type { Post, AgentTrigger } from "./types";
 
@@ -55,7 +55,25 @@ export async function overlayTextFor(post: Post): Promise<string> {
   return fallback;
 }
 
-async function generateCaption(
+// Controle de la legende generee : le 2026-12-18 une legende de Haiku 5.5 est
+// partie avec la phrase "Non, pas d'emoji, donc on reste sobre :" (le modele se
+// corrigeait lui-meme dans le texte) et un emoji malgre l'interdiction.
+const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+export function captionProblems(caption: string): string[] {
+  const problems: string[] = [];
+  if (EMOJI_RE.test(caption)) problems.push("contient un emoji");
+  if (/[—–]/.test(caption)) problems.push("contient un tiret long");
+  if (/emoji|tiret|consigne|reste sobre|je vais|voici (la|ta|une)|réécri|ecris la/i.test(caption)) {
+    problems.push("contient un commentaire sur les consignes");
+  }
+  if (/\b(vous|votre|vos|voulez|aimez|partagez|suivez|commentez)\b/i.test(caption)) problems.push("vouvoie (il faut tutoyer)");
+  if (/https?:\/\//i.test(caption)) problems.push("contient un lien");
+  if ((caption.match(/#\w+/g) ?? []).length < 5) problems.push("moins de 5 hashtags");
+  if (caption.length < 120 || caption.length > 1800) problems.push("longueur hors limites");
+  return problems;
+}
+
+export async function generateCaption(
   post: Post,
   url: string
 ): Promise<{ caption: string; comment: string }> {
@@ -64,52 +82,60 @@ async function generateCaption(
     comment: `Lien en bio pour lire l'article complet ! (ou directement : ${url})`,
   };
   if (!process.env.ANTHROPIC_API_KEY) return fallback;
-  try {
-    const client = new Anthropic();
-    const res = await client.messages.create({
-      model: CHEAP_MODEL,
-      max_tokens: 800,
-      thinking: noThinking(CHEAP_MODEL),
-      messages: [
-        {
-          role: "user",
-          content: `Tu es le createur de contenu reseaux sociaux de ${site.name} (newsletter de vols pas chers Belgique/France). Ton complice, malin, direct, joueur. INTERDIT : tiret long (em dash), emoji. Phrases courtes.
 
-ACCENTS OBLIGATOIRES - regle absolue, aucune exception : ecris toujours ete, depart, pepites, apres, aout, reve, a (quand "a"), voila, deja, reel, decouvrir, different, reduction, opportunite AVEC leurs accents : été, départ, pépites, après, août, rêve, à, voilà, déjà, réel, découvrir, différent, réduction, opportunité. Relis chaque mot : si un mot francais contient normalement un accent, ecris-le avec.
+  // Redaction courte mais publique : modele de redaction (Sonnet 5.5, environ
+  // 0,01 $ par legende), pas le modele economique.
+  const model = ARTICLE_MODEL;
+  const client = new Anthropic();
+  const prompt = (retryNote: string) => `Tu es le createur de contenu reseaux sociaux de ${site.name} (service d'alertes de vols pas chers Belgique/France). Ton complice, malin, direct, joueur. TUTOIE toujours le lecteur (tu, ton, ta, tes, toi), jamais "vous". Phrases courtes.
 
+REGLES ABSOLUES (la legende est publiee telle quelle, personne ne la relit) :
+- AUCUN emoji, AUCUN tiret long (em dash).
+- Ecris DIRECTEMENT la legende finale. Ne commente jamais tes consignes, ne parle jamais d'emoji, de ton ou de style, ne te corrige pas, ne dis pas "voici".
+- ACCENTS OBLIGATOIRES sur tous les mots : été, départ, pépites, après, août, rêve, à, voilà, déjà, réel, découvrir, différent, réduction, opportunité.
+${retryNote}
 A partir de cet article de blog, ecris UNE publication Instagram/Facebook (la meme legende pour les deux) qui le met en avant et fait grossir la communaute.
 
 Titre : ${post.title}
 Resume : ${post.excerpt ?? ""}
 
 Contraintes :
-- N'inclus AUCUN lien dans la legende et PAS de "commente tel mot" (aucune automation). Invite simplement a aller voir "le lien en bio" (l'adresse du blog y est mise).
+- N'inclus AUCUN lien dans la legende et PAS de "commente tel mot". Invite simplement a aller voir "le lien en bio".
 - Appel a action clair : suivre, commenter, partager.
 - Termine par 6 a 8 hashtags pertinents BE/FR (voyage, vols pas chers, bons plans...).
 - N'invente aucun prix ni chiffre : reste sur le sujet de l'article.
 
 Reponds STRICTEMENT en JSON, sans texte autour :
-{"caption": "la legende complete (hashtags a la fin, et un appel a voir le lien en bio)", "comment": "un court commentaire qui renvoie au lien en bio, en finissant par l'URL : ${url}"}`,
-        },
-      ],
-    });
-    recordUsage(CHEAP_MODEL, res.usage);
-    const block = res.content.find((b) => b.type === "text");
-    if (block && block.type === "text") {
-      const i = block.text.indexOf("{");
-      const j = block.text.lastIndexOf("}");
-      if (i !== -1 && j !== -1) {
-        const parsed = JSON.parse(block.text.slice(i, j + 1));
-        if (parsed.caption) {
-          return {
-            caption: String(parsed.caption),
-            comment: String(parsed.comment || fallback.comment),
-          };
+{"caption": "la legende complete (hashtags a la fin, et un appel a voir le lien en bio)", "comment": "un court commentaire qui renvoie au lien en bio, en finissant par l'URL : ${url}"}`;
+
+  let retryNote = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await client.messages.create({
+        model,
+        max_tokens: 900,
+        thinking: noThinking(model),
+        messages: [{ role: "user", content: prompt(retryNote) }],
+      });
+      recordUsage(model, res.usage);
+      const block = res.content.find((b) => b.type === "text");
+      if (block && block.type === "text") {
+        const i = block.text.indexOf("{");
+        const j = block.text.lastIndexOf("}");
+        if (i !== -1 && j !== -1) {
+          const parsed = JSON.parse(block.text.slice(i, j + 1));
+          const caption = String(parsed.caption ?? "").trim();
+          const problems = captionProblems(caption);
+          if (caption && problems.length === 0) {
+            return { caption, comment: String(parsed.comment || fallback.comment) };
+          }
+          console.warn(`[social] legende refusee (essai ${attempt + 1}) : ${problems.join(", ")}`);
+          retryNote = `\nATTENTION : ta reponse precedente a ete REFUSEE (${problems.join(", ")}). Recommence en respectant strictement les regles.\n`;
         }
       }
+    } catch (e) {
+      console.error("[social] generation legende echouee:", e);
     }
-  } catch (e) {
-    console.error("[social] generation legende echouee:", e);
   }
   return fallback;
 }

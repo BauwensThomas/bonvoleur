@@ -1,6 +1,8 @@
 import { getAll } from "@/lib/db";
 import { listOrphanAuthUsers } from "@/lib/supabase/admin";
 import SubscribersManager from "@/components/admin/SubscribersManager";
+import DismissOrphanButton from "@/components/admin/DismissOrphanButton";
+import { getDismissedOrphans } from "@/lib/orphans-dismissed";
 
 export default async function SubscribersAdmin() {
   const rows = await getAll("subscribers");
@@ -8,9 +10,10 @@ export default async function SubscribersAdmin() {
     b.created_at.localeCompare(a.created_at)
   );
 
-  const orphans = await listOrphanAuthUsers(
-    new Set(rows.map((r) => r.email.toLowerCase()))
-  );
+  const dismissed = await getDismissedOrphans();
+  const orphans = (
+    await listOrphanAuthUsers(new Set(rows.map((r) => r.email.toLowerCase())))
+  ).filter((o) => !dismissed.has(o.id));
   orphans.sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   return (
@@ -34,6 +37,7 @@ export default async function SubscribersAdmin() {
                   <th className="px-4 py-2 font-medium">Email</th>
                   <th className="px-4 py-2 font-medium">Créé le</th>
                   <th className="px-4 py-2 font-medium">Dernière connexion</th>
+                  <th className="px-4 py-2" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-amber-100">
@@ -56,6 +60,9 @@ export default async function SubscribersAdmin() {
                             { timeZone: "Europe/Brussels" }
                           )
                         : "-"}
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <DismissOrphanButton id={o.id} />
                     </td>
                   </tr>
                 ))}
