@@ -196,15 +196,27 @@ export async function socialSquareImage(
     if (!jpeg) return null;
     await ensureBucket(client);
     const path = `social/${slugify(name)}${format === "story" ? "-story" : ""}.jpg`;
-    const { error } = await client.storage
-      .from("photos")
-      .upload(path, new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), {
-        contentType: "image/jpeg",
-        upsert: true,
-        cacheControl: "31536000",
-      });
-    if (error) {
-      console.warn("[social-image] upload echoue:", error.message);
+    // Le stockage Supabase renvoie parfois une erreur passagere (message vide le
+    // 2026-12-27 : l'image est partie sans texte). 3 essais avant d'abandonner.
+    let lastError: unknown = null;
+    let uploaded = false;
+    for (let attempt = 1; attempt <= 3 && !uploaded; attempt++) {
+      const { error } = await client.storage
+        .from("photos")
+        .upload(path, new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), {
+          contentType: "image/jpeg",
+          upsert: true,
+          cacheControl: "31536000",
+        });
+      if (!error) {
+        uploaded = true;
+      } else {
+        lastError = error;
+        if (attempt < 3) await new Promise((res) => setTimeout(res, 1500 * attempt));
+      }
+    }
+    if (!uploaded) {
+      console.warn("[social-image] upload echoue apres 3 essais:", JSON.stringify(lastError));
       return null;
     }
     return `${client.storage.from("photos").getPublicUrl(path).data.publicUrl}?v=${Date.now()}`;
