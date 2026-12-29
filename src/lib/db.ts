@@ -207,6 +207,17 @@ export async function getDealsForRoute(
   return (data ?? []) as unknown as Tables["deals"][];
 }
 
+// Tous les deals d'une destination (tous aéroports de départ) en UNE requête :
+// la fiche filtre ensuite par aéroport côté code (évite une requête par départ).
+export async function getDealsForDestination(destinationCity: string): Promise<Tables["deals"][]> {
+  const { data, error } = await sb()
+    .from("deals")
+    .select("id,origin,destination,price,normal_price,discount_pct,dates,airline,booking_url,is_error_fare,is_hot,valid_until,published_at,created_at")
+    .ilike("destination", `${destinationCity}%`);
+  if (error) throw new Error(`Supabase getDealsForDestination: ${error.message}`);
+  return (data ?? []) as unknown as Tables["deals"][];
+}
+
 // findOne garde un prédicat JS : on récupère puis on filtre côté code.
 // Simple et fidèle à l'ancien comportement (volumes faibles au démarrage).
 export async function findOne<T extends TableName>(

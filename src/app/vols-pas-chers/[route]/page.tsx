@@ -8,7 +8,7 @@ import Footer from "@/components/Footer";
 import SummerPromoPopup from "@/components/SummerPromoPopup";
 import AirportDeals, { type AirportProof } from "@/components/AirportDeals";
 import GalleryLightbox from "@/components/GalleryLightbox";
-import { getDealsForRouteCached } from "@/lib/deals-public";
+import { getDealsForDestinationCached } from "@/lib/deals-public";
 import { getAllPostsCached } from "@/lib/posts-cache";
 import { FRESH_MAX_MS } from "@/lib/deal-freshness";
 import { DEFAULT_DEST_IMAGE } from "@/lib/destinations";
@@ -114,14 +114,15 @@ export async function generateMetadata({
 // utiliser un code générique ("ROM") selon le scrape - matcher par IATA
 // laissait passer à côté de vrais deals récents (bug réel trouvé le
 // 2026-07-30, cf. mémoire mobile project_blog_image_rehost.md).
-async function proofFor(
-  originIata: string,
-  destCity: string
-): Promise<{ weekCount: number }> {
+function proofFor(
+  destDeals: Awaited<ReturnType<typeof getDealsForDestinationCached>>,
+  originIata: string
+): { weekCount: number } {
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const cityLower = destCity.toLowerCase();
-    const all = (await getDealsForRouteCached(originIata, cityLower)).filter((d) => {
+    const marker = `(${originIata})`.toLowerCase();
+    const all = destDeals.filter((d) => {
+      if (!(d.origin ?? "").toLowerCase().includes(marker)) return false;
       if (d.is_hot === false) return false;
       const dep = (d.dates ?? "").match(/\d{4}-\d{2}-\d{2}/)?.[0];
       if (dep && dep < todayStr) return false;
@@ -310,12 +311,12 @@ export default async function DestinationPage({
   const fact = await getDestinationFact(dest.slug);
   const faq = faqFor(dest.destCity, originCities, content, fact);
   const isMember = member.status === "member";
-  const airports: AirportProof[] = await Promise.all(
-    uniqueRoutes.map(async (r) => {
-      const { weekCount } = await proofFor(r.originIata, dest.destCity);
-      return { originCity: r.originCity, originIata: r.originIata, weekCount };
-    })
-  );
+  // Une seule requete pour tous les aeroports de depart (et non une par depart).
+  const destDeals = await getDealsForDestinationCached(dest.destCity.toLowerCase()).catch(() => []);
+  const airports: AirportProof[] = uniqueRoutes.map((r) => {
+    const { weekCount } = proofFor(destDeals, r.originIata);
+    return { originCity: r.originCity, originIata: r.originIata, weekCount };
+  });
 
   // Maillage interne : les 12 destinations suivantes dans un anneau (region puis
   // slug). Chaque destination est liee par 12 autres, donc aucune n'est

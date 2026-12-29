@@ -14,7 +14,7 @@
 import "server-only";
 
 import { unstable_cache } from "next/cache";
-import { getPublicFreshDeals, getDealsForRoute } from "./db";
+import { getPublicFreshDeals, getDealsForRoute, getDealsForDestination } from "./db";
 import { FRESH_MAX_DAYS } from "./deal-freshness";
 
 // Duree : 1 h (le scanner ne tourne que 3 fois par jour). A 60 s, cette
@@ -37,5 +37,12 @@ export const getWeekDealsPublic = unstable_cache(async () => getPublicFreshDeals
 export const getDealsForRouteCached = unstable_cache(
   async (originIata: string, destinationCity: string) => getDealsForRoute(originIata, destinationCity),
   ["deals-for-route"],
+  { tags: ["deals-public"], revalidate: 3600 }
+);
+
+// Une seule requete par destination (tous aeroports), au lieu d'une par depart.
+export const getDealsForDestinationCached = unstable_cache(
+  async (destinationCity: string) => getDealsForDestination(destinationCity),
+  ["deals-for-destination"],
   { tags: ["deals-public"], revalidate: 3600 }
 );
