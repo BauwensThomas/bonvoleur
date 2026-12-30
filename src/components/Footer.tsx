@@ -3,6 +3,7 @@ import { site } from "@/lib/site";
 import Logo from "@/components/Logo";
 import CookieSettingsLink from "@/components/CookieSettingsLink";
 import FooterLogout from "@/components/FooterLogout";
+import MemberSwitch from "@/components/MemberSwitch";
 
 export default function Footer() {
   return (
@@ -76,11 +77,15 @@ export default function Footer() {
                 Contact
               </Link>
             </li>
-            <li>
-              <Link href="/#inscription" className="block py-1 hover:text-slate-900">
-                S&apos;inscrire
-              </Link>
-            </li>
+            <MemberSwitch
+              guest={
+                <li>
+                  <Link href="/#inscription" className="block py-1 hover:text-slate-900">
+                    S&apos;inscrire
+                  </Link>
+                </li>
+              }
+            />
             <li>
               <Link href="/compte" className="block py-1 hover:text-slate-900">
                 Connexion

@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // On isole la logique de gating : la couche DB est mockée.
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
-vi.mock("./db", () => ({ getAll: vi.fn() }));
+vi.mock("./db", () => ({ getMemberDealRows: vi.fn() }));
 
-import { getAll } from "./db";
+import { getMemberDealRows } from "./db";
 import { getMemberDeals, FREE_MAX_DEALS, FREE_DELAY_HOURS } from "./member-deals";
 
 const HOUR = 3600 * 1000;
@@ -30,7 +30,9 @@ function deal(over: Record<string, unknown>) {
 }
 
 function mockDeals(deals: unknown[]) {
-  vi.mocked(getAll).mockResolvedValue(deals as never);
+  // Le tri fresh/older est fait cote SQL en production : ici les deux listes
+  // recoivent les memes lignes, et le code de member-deals filtre ensuite.
+  vi.mocked(getMemberDealRows).mockResolvedValue(deals as never);
 }
 
 beforeEach(() => vi.clearAllMocks());

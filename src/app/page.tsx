@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import MemberSwitch from "@/components/MemberSwitch";
 import SignupForm from "@/components/SignupForm";
 import DealCard from "@/components/DealCard";
 import Partners from "@/components/Partners";
@@ -338,15 +339,36 @@ export default async function Home() {
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-lg">
-              <Suspense><NeedsSignupBanner /></Suspense>
-              <h3 className="text-xl font-bold">Inscris-toi gratuitement</h3>
-              <p className="mt-1 text-sm text-slate-600">
-                Choisis tes aéroports de départ et reçois par email les bons
-                plans qui te concernent.
-              </p>
-              <div className="mt-4">
-                <SignupForm airports={airports} />
-              </div>
+              <MemberSwitch
+                guest={
+                  <>
+                    <Suspense><NeedsSignupBanner /></Suspense>
+                    <h3 className="text-xl font-bold">Inscris-toi gratuitement</h3>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Choisis tes aéroports de départ et reçois par email les bons
+                      plans qui te concernent.
+                    </p>
+                    <div className="mt-4">
+                      <SignupForm airports={airports} />
+                    </div>
+                  </>
+                }
+                member={
+                  <>
+                    <h3 className="text-xl font-bold">Tu es connecté</h3>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Retrouve tes bons plans et gère tes aéroports de départ dans
+                      ton espace membre.
+                    </p>
+                    <Link
+                      href="/compte"
+                      className="mt-4 block rounded-lg bg-brand px-4 py-3 text-center font-semibold text-white transition-colors hover:bg-brand-dark"
+                    >
+                      Voir mes bons plans
+                    </Link>
+                  </>
+                }
+              />
             </div>
           </div>
         </section>
@@ -575,12 +597,24 @@ export default async function Home() {
             <p className="mt-2 text-white/90">
               Rejoins les voyageurs malins qui ne ratent plus aucun bon plan.
             </p>
-            <a
-              href="#inscription"
-              className="mt-6 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-brand-dark hover:bg-slate-100 transition"
-            >
-              Je m&apos;inscris gratuitement
-            </a>
+            <MemberSwitch
+              guest={
+                <a
+                  href="#inscription"
+                  className="mt-6 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-brand-dark hover:bg-slate-100 transition"
+                >
+                  Je m&apos;inscris gratuitement
+                </a>
+              }
+              member={
+                <Link
+                  href="/compte"
+                  className="mt-6 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-brand-dark hover:bg-slate-100 transition"
+                >
+                  Voir mes bons plans
+                </Link>
+              }
+            />
           </div>
         </section>
       </main>

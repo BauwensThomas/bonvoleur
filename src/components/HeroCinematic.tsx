@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useReducer, useState, type ComponentType } from 'react'
+import { useLoggedIn } from '@/components/MemberSwitch'
 
 const PHOTOS = [
   '/hero/01-nuit.webp',
@@ -18,6 +19,7 @@ function scrollReducer(state: ScrollState, p: number): ScrollState {
 }
 
 export default function HeroCinematic() {
+  const loggedIn = useLoggedIn()
   const [{ stage, scrollProgress }, dispatchScroll] = useReducer(scrollReducer, { stage: -1, scrollProgress: 0 })
   const [PlaneComp, setPlaneComp] = useState<ComponentType | null>(null)
   // Photos 2-4 ne se chargent qu'au premier scroll (345 KB économisés au chargement initial).
@@ -167,10 +169,10 @@ export default function HeroCinematic() {
 
             <div className={`transition-all duration-700 delay-150 ${stage >= 3 ? 'opacity-100' : 'opacity-0'}`}>
               <a
-                href="#inscription"
+                href={loggedIn ? '/compte' : '#inscription'}
                 className="pointer-events-auto inline-block rounded-xl bg-brand hover:bg-brand-dark px-8 py-3 font-bold text-white shadow-lg shadow-brand/30 ring-1 ring-white/10 transition-all hover:scale-105 mt-5"
               >
-                S&apos;inscrire
+                {loggedIn ? 'Voir mes bons plans' : 'S\'inscrire'}
               </a>
             </div>
           </div>

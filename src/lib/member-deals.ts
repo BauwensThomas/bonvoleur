@@ -8,7 +8,8 @@
 //    plus de FREE_DELAY_HOURS (96h / 4 j), affichés avec leur date de découverte
 //    -> dates anciennes. Pas de filtre de fraîcheur (deals "anciens" assumés).
 //    C'est ce qui rend le premium intéressant.
-import { getAll } from "./db";
+import { unstable_cache } from "next/cache";
+import { getMemberDealRows } from "./db";
 import { FRESH_MAX_MS } from "./deal-freshness";
 import { destinationRegion } from "./destinations";
 import { getActiveAirportCodes } from "./airports";
@@ -51,6 +52,48 @@ function newestPerRoute(deals: Deal[], pick: (d: Deal) => string): Deal[] {
   return [...best.values()];
 }
 
+// Listes de base de l'espace membre, mises en cache 10 min. Avant : chaque
+// affichage de /compte (2 appels) retelechargeait TOUTE la table `deals`
+// (~23 000 lignes, 12 Mo, plusieurs secondes, trop gros pour le cache de 2 Mo).
+// Maintenant le filtrage (depart a venir, vrai bon plan, fraicheur) est fait
+// cote SQL. Le scanner ne tourne que 3 fois par jour ; le tag est invalide a
+// chaque modification de deal depuis l'admin.
+const getFreshRows = unstable_cache(
+  async () => getMemberDealRows("fresh", new Date(Date.now() - FRESH_MAX_MS).toISOString()),
+  ["member-fresh-rows"],
+  { tags: ["deals-public"], revalidate: 600 }
+);
+
+// Apercu gratuit : seules les routes les plus recemment decouvertes comptent
+// (6 affichees) : on ne garde que les 3 deals les plus recents par route.
+const getOlderRows = unstable_cache(
+  async () => {
+    const rows = await getMemberDealRows("older", new Date(Date.now() - FREE_DELAY_MS).toISOString());
+    const perRoute = new Map<string, number>();
+    rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return rows.filter((d) => {
+      const k = `${d.origin}||${d.destination}`;
+      const n = perRoute.get(k) ?? 0;
+      perRoute.set(k, n + 1);
+      return n < 3; // du plus recent au plus ancien
+    });
+  },
+  ["member-older-rows"],
+  { tags: ["deals-public"], revalidate: 600 }
+);
+
+async function getMemberBaseDeals(): Promise<Deal[]> {
+  const [fresh, older] = await Promise.all([getFreshRows(), getOlderRows()]);
+  const seen = new Set<string>();
+  const out: Deal[] = [];
+  for (const d of [...fresh, ...older]) {
+    if (seen.has(d.id)) continue;
+    seen.add(d.id);
+    out.push(d);
+  }
+  return out;
+}
+
 export async function getMemberDeals(
   tier: Tier,
   filters: MemberFilters = {},
@@ -59,10 +102,7 @@ export async function getMemberDeals(
   const now = Date.now();
   const onSite = await getActiveAirportCodes();
   const iataOf = (s: string) => s.match(/\(([A-Z]{3})\)/)?.[1] ?? "";
-  let all = (await getAll(
-    "deals",
-    "id,origin,destination,price,normal_price,discount_pct,dates,airline,booking_url,is_error_fare,is_hot,valid_until,published_at,created_at"
-  )).filter(
+  let all = (await getMemberBaseDeals()).filter(
     (d) => d.is_hot !== false && onSite.has(iataOf(d.origin)),
   );
 

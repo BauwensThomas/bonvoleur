@@ -75,6 +75,11 @@ export async function getDealsWeather(deals: Deal[]): Promise<Record<string, Dea
   const horizon = new Date(todayMs + FORECAST_HORIZON_DAYS * DAY).toISOString().slice(0, 10);
   const today = new Date(todayMs).toISOString().slice(0, 10);
 
+  // Un seul calcul par destination (433 cartes = ~100 destinations) : evite des
+  // centaines de lectures de cache identiques.
+  const climates = new Map<string, Promise<DestinationClimate | null>>();
+  const forecasts = new Map<string, ReturnType<typeof getForecast>>();
+
   await Promise.all(
     deals.map(async (d) => {
       try {
@@ -83,12 +88,14 @@ export async function getDealsWeather(deals: Deal[]): Promise<Record<string, Dea
         const dep = dates[0];
         const ret = dates.length > 1 ? dates[dates.length - 1] : dep;
         const slug = destinationSlug(d.destination.replace(/\s*\([A-Z]{3}\)\s*$/, "").trim());
-        const climate = await getDestinationClimate(slug);
+        if (!climates.has(slug)) climates.set(slug, getDestinationClimate(slug));
+        const climate = await climates.get(slug)!;
         if (!climate) return;
         const tripDays = eachDay(dep, ret < dep ? dep : ret);
 
         if (dep <= horizon && dep >= today) {
-          const fc = await getForecast(climate.latitude, climate.longitude);
+          if (!forecasts.has(slug)) forecasts.set(slug, getForecast(climate.latitude, climate.longitude));
+          const fc = await forecasts.get(slug)!;
           const covered = tripDays.filter((x) => fc[x]);
           if (covered.length > 0) {
             const rainDays = covered.filter((x) => fc[x].rain_mm >= 1).length;

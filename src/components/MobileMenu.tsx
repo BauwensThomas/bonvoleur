@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import AuthStatus from "@/components/AuthStatus";
+import MemberSwitch from "@/components/MemberSwitch";
 
 // Menu hamburger affiché uniquement sur mobile (< sm). En desktop, le Header
 // montre la nav classique. Le panneau se déploie sous la barre du Header.
@@ -70,13 +71,17 @@ export default function MobileMenu() {
               <div className="rounded-lg px-2 py-3">
                 <AuthStatus onClick={close} />
               </div>
-              <Link
-                href="/#inscription"
-                onClick={close}
-                className="my-2 rounded-lg bg-brand px-4 py-3 text-center font-semibold text-white hover:bg-brand-dark"
-              >
-                S&apos;inscrire
-              </Link>
+              <MemberSwitch
+                guest={
+                  <Link
+                    href="/#inscription"
+                    onClick={close}
+                    className="my-2 rounded-lg bg-brand px-4 py-3 text-center font-semibold text-white hover:bg-brand-dark"
+                  >
+                    S&apos;inscrire
+                  </Link>
+                }
+              />
             </nav>
           </div>
         </>

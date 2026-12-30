@@ -110,6 +110,37 @@ export async function getPublicFreshDeals(
   return all;
 }
 
+const MEMBER_DEAL_COLS =
+  "id,origin,destination,price,normal_price,discount_pct,dates,airline,booking_url,is_error_fare,is_hot,valid_until,published_at,created_at";
+
+// Deals de l'espace membre, filtres COTE SQL (depart a venir, vrai bon plan) :
+// la table `deals` compte ~23 000 lignes (12 Mo) dont ~5 000 a depart a venir.
+//  - "fresh" : vus (published_at, sinon created_at) depuis `cutoffIso` (premium) ;
+//  - "older" : decouverts avant `cutoffIso` (apercu gratuit, delai de 4 jours).
+export async function getMemberDealRows(mode: "fresh" | "older", cutoffIso: string): Promise<Tables["deals"][]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const all: Tables["deals"][] = [];
+  let offset = 0;
+  while (true) {
+    let q = sb()
+      .from("deals")
+      .select(MEMBER_DEAL_COLS)
+      .gte("dates", today)
+      .or("is_hot.is.null,is_hot.eq.true");
+    q =
+      mode === "fresh"
+        ? q.or(`published_at.gte.${cutoffIso},and(published_at.is.null,created_at.gte.${cutoffIso})`)
+        : q.lte("created_at", cutoffIso);
+    const { data, error } = await q.order("created_at", { ascending: false }).order("id").range(offset, offset + 999);
+    if (error) throw new Error(`Supabase getMemberDealRows: ${error.message}`);
+    if (!data?.length) break;
+    all.push(...(data as unknown as Tables["deals"][]));
+    if (data.length < 1000) break;
+    offset += 1000;
+  }
+  return all;
+}
+
 const DIGEST_DEAL_COLS = "id,origin,destination,price,normal_price,discount_pct,dates,airline,booking_url,is_error_fare,is_hot,valid_until,published_at,email,created_at";
 
 // Deals crees depuis `sinceMs` (epoch ms), cote SQL, pagines. Remplace
