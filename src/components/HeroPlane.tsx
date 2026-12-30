@@ -15,7 +15,15 @@ export default function HeroPlane() {
     const el = mountRef.current
     if (!el) return
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    // Sans WebGL (robots, navigateur sans accélération, GPU bloqué) le
+    // constructeur lève une exception : sans ce garde-fou elle fait planter
+    // toute la page d'accueil. On abandonne simplement l'animation (décor).
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    } catch {
+      return
+    }
     renderer.setSize(window.innerWidth, window.innerHeight)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.shadowMap.enabled = true

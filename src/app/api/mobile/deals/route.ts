@@ -30,6 +30,6 @@ export async function GET(req: Request) {
     dateTo: isPremium ? searchParams.get("dateTo") ?? undefined : undefined,
   };
 
-  const result = await getMemberDeals(state.tier, filters);
+  const result = await getMemberDeals(state.tier, filters, { weather: true });
   return withCors(NextResponse.json({ ...result, tier: state.tier }));
 }

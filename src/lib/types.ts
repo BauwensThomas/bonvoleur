@@ -253,6 +253,29 @@ export interface DestinationFact {
   created_at: string;
 }
 
+// Climat habituel d'une destination (moyennes mensuelles sur 10 ans, NASA POWER).
+// Voir scripts/sql/add-destination-climate.sql.
+export interface ClimateMonth {
+  tmax: number; // °C, moyenne des maximales
+  tmin: number; // °C, moyenne des minimales
+  rain_days: number; // jours avec au moins 1 mm
+  rain_mm: number; // cumul mensuel moyen
+  cloud_pct: number; // couverture nuageuse moyenne
+}
+export interface DestinationClimate {
+  id: string; // colonne generee = slug
+  slug: string;
+  city: string;
+  iata: string | null;
+  latitude: number;
+  longitude: number;
+  months: ClimateMonth[]; // 12 entrees, janvier = 0
+  period: string;
+  source: string | null; // "NOAA" (station mesuree) ou "NASA" (grille)
+  computed_at: string;
+  created_at: string;
+}
+
 export type ArticleIdeaStatus = "pending" | "processing" | "done" | "skipped" | "error";
 
 // Idee d'article saisie a la main (/admin/article-ideas), traitee en priorite
@@ -292,6 +315,7 @@ export interface Tables {
   seo_indexation: SeoIndexation;
   article_ideas: ArticleIdea;
   destination_facts: DestinationFact;
+  destination_climate: DestinationClimate;
 }
 
 export type TableName = keyof Tables;

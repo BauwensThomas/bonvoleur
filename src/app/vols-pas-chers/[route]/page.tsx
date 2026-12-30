@@ -17,6 +17,7 @@ import { site } from "@/lib/site";
 import { affiliateUrl } from "@/lib/affiliate";
 import { getDestinationFact, formatTransferDuration } from "@/lib/destination-facts";
 import type { DestinationFact } from "@/lib/types";
+import { getDestinationClimate, MONTH_NAMES, skyLabel } from "@/lib/destination-climate";
 import { getMemberState } from "@/lib/member-auth";
 import {
   getDestination,
@@ -309,6 +310,7 @@ export default async function DestinationPage({
   );
   const originCities = uniqueRoutes.map((r) => r.originCity);
   const fact = await getDestinationFact(dest.slug);
+  const climate = await getDestinationClimate(dest.slug);
   const faq = faqFor(dest.destCity, originCities, content, fact);
   const isMember = member.status === "member";
   // Une seule requete pour tous les aeroports de depart (et non une par depart).
@@ -469,6 +471,34 @@ export default async function DestinationPage({
                 </ul>
               </>
             )}
+          </section>
+        )}
+
+        {/* Météo habituelle mois par mois (moyennes sur 10 ans) */}
+        {climate && climate.months.length === 12 && (
+          <section className="mt-8">
+            <h2 className="text-2xl font-bold">Quel temps fait-il à {dest.destCity} ?</h2>
+            <p className="mt-2 text-slate-700">
+              Températures et pluie habituelles, mois par mois, pour choisir la bonne période.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {climate.months.map((m, i) => (
+                <div key={MONTH_NAMES[i]} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">{MONTH_NAMES[i]}</p>
+                  <p className="mt-1 text-lg font-semibold text-slate-900">
+                    {Math.round(m.tmin)}° / {Math.round(m.tmax)}°
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    {skyLabel(m.cloud_pct)} · {Math.round(m.rain_days)} j de pluie
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Moyennes {climate.period}, valeurs indicatives (
+              {climate.source === "NOAA" ? "à un ou deux degrés près" : "à quelques degrés près"}). Données :{" "}
+              {climate.source === "NOAA" ? "stations météo NOAA (GHCN)" : "NASA POWER"}.
+            </p>
           </section>
         )}
 

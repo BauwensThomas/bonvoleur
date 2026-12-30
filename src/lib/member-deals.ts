@@ -12,6 +12,7 @@ import { getAll } from "./db";
 import { FRESH_MAX_MS } from "./deal-freshness";
 import { destinationRegion } from "./destinations";
 import { getActiveAirportCodes } from "./airports";
+import { getDealsWeather, type DealWeather } from "./deal-weather";
 import type { Deal, Tier } from "./types";
 
 export const FREE_DELAY_HOURS = 96; // 4 jours de retard pour le gratuit
@@ -33,6 +34,7 @@ export interface MemberDealsResult {
   total: number; // nombre de routes visibles en premium
   liveLockedForFree: number; // routes que le premium voit mais pas le gratuit
   lastRefresh: string | null; // date réelle du dernier scan (max published_at/created_at)
+  weather: Record<string, DealWeather>; // météo du séjour, par id de deal
 }
 
 const routeKey = (d: Deal) => `${d.origin}||${d.destination}`;
@@ -52,6 +54,7 @@ function newestPerRoute(deals: Deal[], pick: (d: Deal) => string): Deal[] {
 export async function getMemberDeals(
   tier: Tier,
   filters: MemberFilters = {},
+  opts: { weather?: boolean } = {},
 ): Promise<MemberDealsResult> {
   const now = Date.now();
   const onSite = await getActiveAirportCodes();
@@ -129,5 +132,8 @@ export async function getMemberDeals(
 
   const deals = tier === "premium" ? premium : free.slice(0, FREE_MAX_DEALS);
 
-  return { deals, total, liveLockedForFree, lastRefresh };
+  // Meteo du sejour : seulement pour l'affichage membre (site + app), pas pour l'admin.
+  const weather = opts.weather ? await getDealsWeather(deals).catch(() => ({})) : {};
+
+  return { deals, total, liveLockedForFree, lastRefresh, weather };
 }

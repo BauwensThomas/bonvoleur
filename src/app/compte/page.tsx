@@ -13,6 +13,7 @@ import { destinationRegion, REGION_ORDER } from "@/lib/destinations";
 import CompteControls from "@/components/CompteControls";
 import PromoCodeInput from "@/components/PromoCodeInput";
 import { formatDealDates } from "@/lib/dates";
+import WeatherLine from "@/components/WeatherLine";
 import { getAdsEnabled } from "@/lib/settings";
 import { AD_SLOTS } from "@/lib/ads";
 import AdSlot from "@/components/AdSlot";
@@ -114,7 +115,7 @@ export default async function Compte({
   const from = tier === "premium" ? sp.from ?? "" : "";
   const to = tier === "premium" ? sp.to ?? "" : "";
 
-  const [{ deals, total, liveLockedForFree, lastRefresh }, pool, activeAirports, adsEnabled] =
+  const [{ deals, total, liveLockedForFree, lastRefresh, weather }, pool, activeAirports, adsEnabled] =
     await Promise.all([
       getMemberDeals(tier, {
         origin: origin || undefined,
@@ -123,7 +124,7 @@ export default async function Compte({
         maxPrice: maxPriceNum,
         dateFrom: from || undefined,
         dateTo: to || undefined,
-      }),
+      }, { weather: true }),
       getMemberDeals(tier, {}),
       getActiveAirports(),
       getAdsEnabled(),
@@ -340,6 +341,7 @@ export default async function Compte({
                       {formatDealDates(d.dates)}
                       {d.airline ? ` · ${d.airline}` : ""}
                     </p>
+                    <WeatherLine w={weather[d.id]} />
                     <p className="text-xs font-medium text-accent-dark">
                       Déniché le{" "}
                       {detectedAt(
@@ -438,6 +440,9 @@ export default async function Compte({
                   {d.dates && (
                     <p className="mt-2 text-sm text-slate-600">Dates : {formatDealDates(d.dates)}</p>
                   )}
+                  {weather[d.id] && (
+                    <WeatherLine w={weather[d.id]} className="mt-1 text-sm" />
+                  )}
                   <p className="mt-1 text-xs font-medium text-accent-dark">
                     Déniché le{" "}
                     {detectedAt(
@@ -464,6 +469,13 @@ export default async function Compte({
               );
             })}
           </div>
+        )}
+
+        {Object.keys(weather).length > 0 && (
+          <p className="mt-6 text-center text-xs text-slate-600">
+            Météo : prévisions MET Norway quand le départ est proche, sinon moyennes habituelles
+            (stations NOAA, NASA POWER), valeurs indicatives.
+          </p>
         )}
 
         <p className="mt-8 text-center text-xs text-slate-700">
