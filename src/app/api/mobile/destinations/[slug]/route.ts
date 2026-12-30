@@ -11,6 +11,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getFx } from "@/lib/fx";
 import { liveCurrencyTips } from "@/lib/live-currency-tip";
 import { affiliateMarkdown } from "@/lib/affiliate";
+import { getDestinationClimate } from "@/lib/destination-climate";
 
 export const OPTIONS = corsPreflight;
 
@@ -100,6 +101,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     ? { ...dest.content, tips: liveCurrencyTips(dest.content.tips, fx).map(affiliateMarkdown) }
     : dest.content;
 
+  const climate = await getDestinationClimate(dest.slug);
   const onSite = await getActiveAirportCodes();
   const activeRoutes = dest.routes.filter((r) => onSite.has(r.originIata));
   const seenOrigins = new Set<string>();
@@ -127,6 +129,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       photos: dest.photos?.map((p) => ({ ...p, url: mobileImageUrl(p.url, 384) })),
       content,
       origins,
+      // Meteo habituelle mois par mois (janvier = index 0) ; null si inconnue.
+      climate: climate && climate.months.length === 12
+        ? {
+            period: climate.period,
+            source: climate.source === "NOAA" ? "stations météo NOAA" : "NASA POWER",
+            months: climate.months.map((m) => ({
+              tmin: Math.round(m.tmin),
+              tmax: Math.round(m.tmax),
+              rainDays: Math.round(m.rain_days),
+              cloudPct: Math.round(m.cloud_pct),
+            })),
+          }
+        : null,
       faq: faqFor(dest.destCity, origins.map((o) => o.originCity)),
     })
   );
