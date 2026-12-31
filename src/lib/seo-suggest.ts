@@ -15,6 +15,7 @@ import { recordUsage } from "./ai-usage";
 import { SEO_PAGE_DEFAULTS, destinationDefaultTitle, destinationDefaultDescription } from "./seo-page-defaults";
 import { sendEmail } from "./email";
 import { seoSuggestionsAlertEmail } from "./email-templates";
+import { pagesInCooldown, rejectedProposals, COOLDOWN_APPROVED_DAYS, COOLDOWN_REJECTED_DAYS } from "./seo-cooldown";
 import type { AgentRun, SeoSuggestionType } from "./types";
 
 const MAX_PAGES_PER_RUN = 10;
@@ -202,7 +203,10 @@ async function reaccentuateBatch(client: Anthropic, texts: string[]): Promise<st
   }
 }
 
-async function generateSuggestions(contexts: PageContext[]): Promise<RawSuggestion[]> {
+async function generateSuggestions(
+  contexts: PageContext[],
+  refused: Map<string, string[]> = new Map()
+): Promise<RawSuggestion[]> {
   const client = new Anthropic();
   const model = ARTICLE_MODEL;
 
@@ -226,7 +230,11 @@ async function generateSuggestions(contexts: PageContext[]): Promise<RawSuggesti
       ]
         .filter(Boolean)
         .join("\n");
-      return `### Page ${i + 1} : ${c.page} (type: ${c.pageType})\n${current || "(pas de contenu structuré connu pour cette page)"}\nCe qui est réellement applicable : ${c.applyNote}\nSignaux détectés :\n${opps}`;
+      const past = refused.get(c.page) ?? [];
+      const pastBlock = past.length
+        ? `\nPropositions DÉJÀ REFUSÉES pour cette page (n'en propose ni la même ni une variante proche) :\n${past.map((p) => `  - ${p}`).join("\n")}`
+        : "";
+      return `### Page ${i + 1} : ${c.page} (type: ${c.pageType})\n${current || "(pas de contenu structuré connu pour cette page)"}\nCe qui est réellement applicable : ${c.applyNote}${pastBlock}\nSignaux détectés :\n${opps}`;
     })
     .join("\n\n");
 
@@ -246,6 +254,7 @@ Règles impératives :
 - current_value : reprends EXACTEMENT (mot pour mot) la valeur actuelle donnée ci-dessus pour ce champ précis, sinon laisse une chaîne vide.
 - Ne force pas une suggestion si tu n'as rien de solide à proposer pour une page - dans ce cas, ne l'inclus simplement pas dans le résultat.
 - Au maximum UNE suggestion par page (celle qui a le plus d'impact).
+- Le titre ou la meta actuels ont peut-être été choisis exprès : ne propose un changement que s'il est CLAIREMENT meilleur (plus fidèle à l'offre réelle, plus lisible, mieux aligné sur la requête), jamais un simple reformulage. Ne présente jamais BonVoleur comme un comparateur de vols : c'est un service d'alertes de bons plans.
 
 RAPPEL FINAL CRITIQUE : dans "proposed_value" ET "reason", mets TOUS les accents français, sur CHAQUE mot concerné, sans exception (é, è, ê, à, â, ç, ô, î, ù, ë, ï, œ...). Exemples de mots courants à ne jamais rendre sans accent : été, départ, après, déjà, réel, réserver, éviter, concrètes, préparer, période. Si tu cites le nom de la marque, c'est "BonVoleur" (un seul mot), jamais "Bon Voleur". Relis-toi mot par mot avant de répondre.`;
 
@@ -320,15 +329,38 @@ export async function runSeoSuggester(trigger: "cron" | "manuel"): Promise<Agent
   }
   const totalImpressions = (opps: Opportunity[]) =>
     opps.reduce((sum, o) => sum + (o.type === "regression" ? o.clicksPrevious * 10 : o.impressions), 0);
+  // Garde-fou : pas de nouvelle proposition pour une page deja tranchee recemment.
+  const decided = (await getAll("seo_suggestions")).filter((r) => r.status !== "pending");
+  const paused = pagesInCooldown(decided);
+  let pausedCount = 0;
   const topPages = [...byPage.entries()]
+    .filter(([page]) => {
+      if (!paused.has(page)) return true;
+      pausedCount++;
+      return false;
+    })
     .map(([page, opps]) => ({ page, opportunities: opps }))
     .sort((a, b) => totalImpressions(b.opportunities) - totalImpressions(a.opportunities))
     .slice(0, MAX_PAGES_PER_RUN);
 
+  if (topPages.length === 0) {
+    return insert("agent_runs", {
+      agent_name: "seo-suggester",
+      started_at: startedAt,
+      finished_at: new Date().toISOString(),
+      status: "skip",
+      trigger,
+      summary: `${opportunities.length} opportunité(s) détectée(s), mais ${pausedCount} page(s) en pause (déjà tranchées récemment) : rien à proposer.`,
+      output_ref: null,
+      error: null,
+    });
+  }
+
   try {
     const contexts = await buildPageContexts(topPages);
     const contextsByPage = new Map(contexts.map((c) => [c.page, c]));
-    const raw = await generateSuggestions(contexts);
+    const refused = new Map(contexts.map((c) => [c.page, rejectedProposals(decided, c.page)]));
+    const raw = await generateSuggestions(contexts, refused);
 
     // current_value programmatique (pas celui transcrit par le modèle) : la
     // page de validation affiche un avant/après, il doit être fiable à 100%,
@@ -356,6 +388,7 @@ export async function runSeoSuggester(trigger: "cron" | "manuel"): Promise<Agent
     let duplicates = 0;
     for (const s of raw) {
       if (!s.page || !s.proposed_value) continue;
+      if (paused.has(s.page)) continue; // dernier filet : page en pause
       const existing = await findOne(
         "seo_suggestions",
         (row) => row.page === s.page && row.suggestion_type === s.suggestion_type && row.status === "pending"
@@ -393,7 +426,7 @@ export async function runSeoSuggester(trigger: "cron" | "manuel"): Promise<Agent
       finished_at: new Date().toISOString(),
       status: "success",
       trigger,
-      summary: `${opportunities.length} opportunité(s) détectée(s), ${topPages.length} page(s) analysée(s), ${created} nouvelle(s) suggestion(s), ${duplicates} déjà en attente.`,
+      summary: `${opportunities.length} opportunité(s) détectée(s), ${topPages.length} page(s) analysée(s), ${created} nouvelle(s) suggestion(s), ${duplicates} déjà en attente, ${pausedCount} page(s) en pause (déjà tranchées il y a moins de ${COOLDOWN_REJECTED_DAYS} à ${COOLDOWN_APPROVED_DAYS} jours).`,
       output_ref: null,
       error: null,
     });
